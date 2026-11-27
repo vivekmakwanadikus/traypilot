@@ -1,8 +1,9 @@
 # TrayPilot
 
 Windows 10/11 x64 tray application written in Rust with an Iced desktop interface.
-Project version: **0.1.1**. This patch accepts Sophos `LIVE` as successful, matching the existing script.
-Version 0.1.1 passes all three unit tests and strict Clippy checks.
+Project version: **0.1.2**. This patch restyles the interface (summary count, status dots, single blue accent)
+and adds keyboard shortcuts: Ctrl+1–4 switch pages, Ctrl+Shift+F toggles focus (Write) mode.
+Version 0.1.2 passes all seven unit tests.
 The earlier powershell-rust executable and installer passed those checks; the TrayPilot rename awaits a rebuild.
 Windows runtime and installation verification are still required before release.
 
@@ -92,7 +93,7 @@ creates a Start menu entry, and registers in Windows Installed Apps. No administ
 After building the release executable, from `installer`:
 
 ```powershell
-& 'C:\Program Files (x86)\NSIS\makensis.exe' /DVERSION=0.1.1 TrayPilot.nsi
+& 'C:\Program Files (x86)\NSIS\makensis.exe' /DVERSION=0.1.2 TrayPilot.nsi
 ```
 
 If NSIS is not installed, `tools\build-installer.ps1` downloads a portable NSIS 3.13
