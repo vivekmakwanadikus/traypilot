@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrayPilot — 05 Command</title>
+<style>
+/* Direction: keyboard first. Every action is a row with its shortcut; pages are keycaps. Oxide accent. */
+:root{--bg:#F5F6F8;--surface:#FFFFFF;--line:#E1E4E9;--ink:#1D2026;--muted:#5C6370;--accent:#C2410C;--accent-soft:#FDEDE4;--live:#15803D;--idle:#B6BCC6;--danger:#B91C1C;--key:#EEF0F3}
+.dark{--bg:#1A1C21;--surface:#22252B;--line:#33373F;--ink:#E7E9ED;--muted:#9BA2AE;--accent:#FB923C;--accent-soft:#3A2A20;--live:#4ADE80;--idle:#4D535D;--danger:#FCA5A5;--key:#2C3037}
+*{box-sizing:border-box}body{margin:0;background:#888;display:grid;place-items:center;min-height:100vh;font:14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif}
+.win{width:900px;height:620px;background:var(--bg);color:var(--ink);border-radius:8px;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line)}
+.brand{font:600 16px "Segoe UI Variable Display","Segoe UI"}
+.state{font-size:13px;color:var(--muted)}
+nav{margin-left:auto;display:flex;gap:6px}
+nav button{all:unset;cursor:pointer;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);padding:4px 8px;border-radius:6px}
+nav button[aria-current=page]{color:var(--ink);background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+kbd{font:12px "Segoe UI";background:var(--key);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--muted)}
+.btn{all:unset;cursor:pointer;font-size:13px;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}.btn.danger{background:var(--danger);color:var(--surface);border-color:var(--danger)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{flex:1;overflow:auto;padding:14px 20px}
+.filter{width:100%;font:15px "Segoe UI";padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);margin-bottom:10px}
+.filter:focus{outline:2px solid var(--accent);border-color:transparent}
+.grid{display:grid;grid-template-columns:1fr 280px;gap:18px}
+.group-label{font-size:12px;color:var(--muted);margin:14px 0 6px}
+.group-label:first-child{margin-top:0}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.item{display:grid;grid-template-columns:12px 1fr auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.item:first-child{border:0}.item:hover{background:var(--accent-soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}.on .dot{background:var(--live)}
+.title{font-weight:600}.sub{font-size:12px;color:var(--muted)}
+.right{display:flex;gap:6px;align-items:center}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;font-size:13px}
+.panel h3{margin:0 0 8px;font-size:12px;color:var(--muted);font-weight:600}
+.panel .logs{list-style:none;margin:0;padding:0}
+.panel .log-row{display:block;padding:5px 0;border-top:1px solid var(--line)}.panel .log-row:first-child{border:0}
+.panel .t{font-size:12px;color:var(--muted);margin-right:6px}.panel .src{font-weight:600;margin-right:6px}.panel .msg{color:var(--muted)}
+.force{padding:10px 14px;background:color-mix(in srgb,var(--danger) 10%,transparent);display:flex;gap:10px;align-items:center;font-size:13px;border-top:1px solid var(--line)}
+h1{font:600 20px "Segoe UI Variable Display","Segoe UI";margin:0 0 4px}.lede{color:var(--muted);margin:0 0 14px}
+.full .logs{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.full .log-row{display:grid;grid-template-columns:130px 80px 1fr;gap:10px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+.full .log-row:first-child{border:0}.full .t{color:var(--muted);font-size:12px}.full .src{font-weight:600}
+.group{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+.group-title{font-size:12px;color:var(--muted);margin:0;padding:8px 14px;border-bottom:1px solid var(--line)}
+.group-body>*{padding:9px 14px;border-top:1px solid var(--line)}.group-body>*:first-child{border:0}
+.field{display:grid;grid-template-columns:240px 1fr;gap:12px;align-items:center}.field label{font-size:13px}
+.field input{font:13px "Segoe UI";padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.field.narrow input{max-width:150px}
+.check{display:flex;gap:10px;font-size:13px}.check input{accent-color:var(--accent)}
+.note{margin:0;font-size:12px;color:var(--muted)}
+.saved{color:var(--live);font-size:13px}
+/* Accents: light / dark. Ochre light darkened from #B7791F (3.6:1) to #975A16 (5.5:1) for white text. */
+[data-accent=teal]{--accent:#0F766E}html.dark[data-accent=teal]{--accent:#2DD4BF}
+[data-accent=ochre]{--accent:#975A16}html.dark[data-accent=ochre]{--accent:#E8A93E}
+[data-accent=indigo]{--accent:#4338CA}html.dark[data-accent=indigo]{--accent:#A5B4FC}
+[data-accent=green]{--accent:#14532D}html.dark[data-accent=green]{--accent:#86EFAC}
+:root{--accent-ink:#FFFFFF}html.dark{--accent-ink:#1A1C21}
+.btn.primary{color:var(--accent-ink)}
+.item:hover,[data-row].hl{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+[data-row].hl{box-shadow:inset 3px 0 0 var(--accent)}
+.hint{display:none;font-size:12px;color:var(--muted);margin-right:6px}.hl .hint{display:inline}
+.radios{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}.radios label{display:flex;gap:6px;align-items:center}
+.radios input{accent-color:var(--accent);margin:0}
+.sw{width:12px;height:12px;border-radius:3px;background:var(--c)}
+</style>
+</head>
+<body>
+<div class="win">
+  <header>
+    <span class="brand">TrayPilot</span><span class="state"><span data-count></span>/<span data-total></span> running</span>
+    <button class="btn primary" data-start-all title="Start everything switched on in Settings">Start enabled</button>
+    <nav aria-label="Pages">
+      <button data-nav="dashboard">Home <kbd>Ctrl 1</kbd></button><button data-nav="logs">Log <kbd>2</kbd></button><button data-nav="settings">Settings <kbd>3</kbd></button>
+    </nav>
+  </header>
+  <main>
+    <section data-page="dashboard">
+      <input class="filter" placeholder="Type to filter   ·   Ctrl K or /   ·   ↑ ↓ Enter" aria-label="Filter components and actions" data-filter>
+      <div class="grid">
+        <div>
+          <div class="group-label">Components</div>
+          <div class="list">
+            <div class="item" data-comp="0"><span class="dot"></span><div><div class="title">MySQL <span class="sub">:3306 · PID <span data-pid="0"></span></span></div><div class="sub" data-status="0"></div></div><div class="right"><button class="btn" data-start="0">Start</button><button class="btn" data-stop="0">Stop</button></div></div>
+            <div class="item" data-comp="1"><span class="dot"></span><div><div class="title">MariaDB <span class="sub">:3307 · PID <span data-pid="1"></span></span></div><div class="sub" data-status="1"></div></div><div class="right"><button class="btn" data-start="1">Start</button><button class="btn" data-stop="1">Stop</button></div></div>
+            <div class="item" data-comp="2"><span class="dot"></span><div><div class="title">Sophos login</div><div class="sub" data-status="2"></div></div><div class="right"><button class="btn" data-start="2">Log in</button></div></div>
+            <div class="item" data-comp="3"><span class="dot"></span><div><div class="title">PowerShell helper <span class="sub">PID <span data-pid="3"></span></span></div><div class="sub" data-status="3"></div></div><div class="right"><button class="btn" data-start="3">Start</button><button class="btn" data-stop="3">Stop</button></div></div>
+          </div>
+          <div class="group-label">Actions</div>
+          <div class="list">
+            <div class="item"><span></span><div><div class="title">Check for updates</div><div class="sub" data-update-text>Version 0.1.2 is current.</div></div><div class="right"><button class="btn" data-check>Check</button><button class="btn primary" data-install>Install and restart</button></div></div>
+            <div class="item"><span></span><div><div class="title">Quit gracefully</div><div class="sub">Stops the helper and app-owned databases</div></div><div class="right"><button class="btn" data-quit>Quit</button><button class="btn" data-force>Failed?</button></div></div>
+            <div class="force" data-force-panel data-row><span style="flex:1">Force quit ends app-owned databases abruptly. Writes in progress can be lost.</span><button class="btn danger" data-force-confirm>Force quit</button></div>
+          </div>
+        </div>
+        <aside class="panel"><h3>Latest activity</h3><ul class="logs" data-logs="7"></ul></aside>
+      </div>
+    </section>
+    <section data-page="logs" class="full"><h1>Log</h1><p class="lede">Latest 500 events this session.</p><ul class="logs" data-logs></ul></section>
+    <section data-page="settings">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><h1>Settings</h1><span class="lede">Applies to future starts. Stop a component before changing its paths or port.</span></div><div><span class="saved" data-saved></span> <button class="btn primary" data-save>Save settings</button></div></div>
+      <div data-settings></div>
+    </section>
+  </main>
+</div>
+<script src="common.js"></script>
+<script>
+// 05 only: keyboard-first rows (A2) and Appearance settings (A3).
+const filter = $("[data-filter]");
+const rows = () => $$('[data-page="dashboard"] [data-row]').filter((el) => el.offsetParent); // excludes rows inside hidden lists too
+let hl = null;
+$$('[data-page="dashboard"] .item').forEach((el) => el.setAttribute("data-row", ""));
+$$("[data-row]").forEach((el) => {
+  const [a, b] = $$(".btn", el).map((x) => x.textContent.toLowerCase());
+  (el.querySelector(".right") || el).insertAdjacentHTML("afterbegin",
+    `<span class="hint"><kbd>Enter</kbd> ${a}${b ? ` &nbsp;<kbd>Shift Enter</kbd> ${b}` : ""}</span>`);
+});
+function highlight(el) {
+  if (hl) hl.classList.remove("hl");
+  hl = el || null;
+  if (hl) { hl.classList.add("hl"); hl.scrollIntoView({ block: "nearest" }); }
+}
+function applyFilter() {
+  const q = filter.value.trim().toLowerCase();
+  $$('[data-page="dashboard"] .item').forEach((el) => (el.hidden = !$(".title", el).textContent.toLowerCase().includes(q)));
+  $$('[data-page="dashboard"] .list').forEach((l) => (l.hidden = l.previousElementSibling.hidden = !$$(".item", l).some((i) => !i.hidden)));
+  if (q) highlight(rows()[0]);
+  else if (hl && !hl.offsetParent) highlight(null);
+}
+filter.addEventListener("input", applyFilter);
+// Failed? opens the force panel: move the highlight onto it so Force quit is reachable by keyboard.
+$$("[data-force]").forEach((b) => b.addEventListener("click", () => setTimeout(() => { const p = $("[data-force-panel]"); highlight(p.hidden ? rows().at(-1) : p); })));
+
+document.addEventListener("keydown", (e) => {
+  if (page !== "dashboard") return;
+  const typing = e.target.matches?.("input,textarea") && e.target !== filter;
+  if (typing) return;
+  if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && e.target !== filter)) {
+    e.preventDefault(); filter.focus(); filter.select(); return;
+  }
+  const list = rows();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!list.length) return;
+    const i = list.indexOf(hl), d = e.key === "ArrowDown" ? 1 : -1;
+    highlight(list[i < 0 ? (d > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, i + d))]);
+  } else if (e.key === "Enter" && hl && !hl.hidden) {
+    e.preventDefault();
+    const btns = $$(".btn", hl).filter((b) => !b.hidden);
+    btns[e.shiftKey ? 1 : 0]?.click(); // disabled buttons ignore click()
+  } else if (e.key === "Escape") {
+    if (filter.value) { filter.value = ""; applyFilter(); } else highlight(null);
+  }
+});
+
+// Appearance: applies immediately, persisted on Save. shortcut: localStorage stands in for config.json.
+const ACCENTS = { oxide: ["#C2410C", "#FB923C"], teal: ["#0F766E", "#2DD4BF"], ochre: ["#975A16", "#E8A93E"], indigo: ["#4338CA", "#A5B4FC"], green: ["#14532D", "#86EFAC"] };
+const saved = JSON.parse(localStorage.getItem("tp-appearance") || '{"mode":"system","accent":"oxide"}');
+let look = { ...saved };
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  const dark = look.mode === "dark" || (look.mode === "system" && sysDark.matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.dataset.accent = look.accent;
+  $$(".sw").forEach((s) => s.style.setProperty("--c", ACCENTS[s.dataset.sw][dark ? 1 : 0]));
+}
+sysDark.addEventListener("change", applyLook);
+const radio = (name, value, label, extra = "") =>
+  `<label><input type="radio" name="${name}" value="${value}" ${look[name] === value ? "checked" : ""}>${extra}${label}</label>`;
+$("[data-settings]").insertAdjacentHTML("afterbegin", `
+  <section class="group" id="set-Appearance">
+    <h3 class="group-title">Appearance</h3>
+    <div class="group-body">
+      <div class="field"><span id="mode-l">Mode</span><div class="radios" role="radiogroup" aria-labelledby="mode-l">
+        ${radio("mode", "light", "Light")}${radio("mode", "dark", "Dark")}${radio("mode", "system", "Match Windows")}</div></div>
+      <div class="field"><span id="acc-l">Accent</span><div class="radios" role="radiogroup" aria-labelledby="acc-l">
+        ${Object.keys(ACCENTS).map((k) => radio("accent", k, k[0].toUpperCase() + k.slice(1), `<span class="sw" data-sw="${k}"></span>`)).join("")}</div></div>
+    </div>
+  </section>`);
+$("#set-Appearance").addEventListener("change", (e) => { look[e.target.name] = e.target.value; applyLook(); });
+$$("[data-save]").forEach((b) => b.addEventListener("click", () => localStorage.setItem("tp-appearance", JSON.stringify(look))));
+applyLook();
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrayPilot — 02 Switchboard</title>
+<style>
+/* Direction: hardware panel. Each component is one big switch; ochre "lamp" when on. */
+:root{--bg:#DFE3E6;--panel:#F6F7F8;--plate:#ECEFF1;--line:#C5CCD1;--ink:#22272C;--muted:#5A646D;--lamp:#B7791F;--lamp-ink:#fff;--off:#B8C0C7;--danger:#B42318}
+.dark{--bg:#15181B;--panel:#1F2327;--plate:#272C31;--line:#363D44;--ink:#E6E9EC;--muted:#9AA4AE;--lamp:#E8A93E;--lamp-ink:#1E1400;--off:#4A525A;--danger:#F97066}
+*{box-sizing:border-box}body{margin:0;background:#777;display:grid;place-items:center;min-height:100vh;font:14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif}
+.win{width:900px;height:620px;background:var(--bg);color:var(--ink);border-radius:8px;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:20px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font:700 17px "Bahnschrift SemiCondensed","Bahnschrift",sans-serif;letter-spacing:.02em}
+.tabs{display:flex;gap:2px;background:var(--plate);padding:3px;border-radius:7px}
+.tabs button{all:unset;cursor:pointer;padding:5px 14px;border-radius:5px;font-size:13px;color:var(--muted)}
+.tabs button[aria-current=page]{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}
+header .end{margin-left:auto;display:flex;gap:8px}
+.btn{all:unset;cursor:pointer;padding:7px 14px;border-radius:6px;font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--panel)}
+.btn:hover{border-color:var(--ink)}.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}.btn.link{border:0;background:none;color:var(--muted);text-decoration:underline;padding:7px 4px}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+main{flex:1;overflow:auto;padding:24px}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.unit{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 16px;display:flex;flex-direction:column;gap:14px;min-height:280px}
+.unit h2{font:600 17px "Bahnschrift",sans-serif;margin:0}
+.lamp{width:12px;height:12px;border-radius:50%;background:var(--off);border:2px solid var(--plate)}
+.on .lamp{background:var(--lamp);box-shadow:0 0 0 4px color-mix(in srgb,var(--lamp) 25%,transparent)}
+.unit-head{display:flex;justify-content:space-between;align-items:center}
+/* the switch: tall rocker */
+.switch{all:unset;cursor:pointer;align-self:center;width:64px;height:104px;border-radius:12px;background:var(--plate);border:1px solid var(--line);position:relative}
+.switch::after{content:"";position:absolute;left:6px;right:6px;height:44px;bottom:6px;border-radius:8px;background:var(--off);transition:bottom .15s,background .15s}
+.switch[aria-checked=true]::after{bottom:52px;background:var(--lamp)}
+.slot{align-self:center;width:104px;height:104px;border-radius:12px;border:1px dashed var(--line);display:grid;place-items:center}
+.switch-label{text-align:center;font:600 13px "Bahnschrift";color:var(--muted)}
+.on .switch-label{color:var(--lamp)}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.meta b{font:13px "Cascadia Mono",Consolas,monospace;color:var(--ink);font-weight:400}
+.status{font-size:12px;color:var(--muted);min-height:36px;margin:0}
+.lower{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:14px}
+.strip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.strip p{margin:0;flex:1;min-width:200px;color:var(--muted)}
+.strip h3{margin:0;font:600 14px "Bahnschrift";width:100%}
+.force{width:100%;font-size:13px;color:var(--danger);display:flex;gap:12px;align-items:center}
+h1{font:600 20px "Bahnschrift";margin:0 0 4px}.lede{color:var(--muted);margin:0 0 18px}
+.logs{list-style:none;margin:0;padding:0;columns:1}
+.log-row{display:grid;grid-template-columns:120px 90px 1fr;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.t{font:12px "Cascadia Mono",Consolas,monospace;color:var(--muted)}.src{font:600 13px "Bahnschrift"}
+[data-settings]{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.group{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.group-title{font:600 15px "Bahnschrift";margin:0 0 10px}
+.group-body{display:flex;flex-direction:column;gap:10px}
+.field{display:flex;flex-direction:column;gap:3px}.field label{font-size:12px;color:var(--muted)}
+.field input{font:13px "Segoe UI";padding:7px 9px;background:var(--plate);border:1px solid var(--line);border-radius:6px;color:var(--ink)}
+.field.narrow input{width:140px}
+.check{display:flex;gap:8px;align-items:flex-start}.check input{accent-color:var(--lamp);margin-top:3px}
+.note{margin:0;font-size:12px;color:var(--muted)}
+.saved{color:var(--lamp);font-weight:600;font-size:13px}
+.write{max-width:680px;margin:0 auto}
+textarea{width:100%;height:430px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;font:19px/1.65 Georgia,serif;color:var(--ink);resize:none}
+</style>
+</head>
+<body>
+<div class="win">
+  <header>
+    <span class="brand">TrayPilot</span>
+    <nav class="tabs" aria-label="Pages">
+      <button data-nav="dashboard">Panel</button><button data-nav="logs">Log</button><button data-nav="settings">Settings</button><button data-nav="write">Notes</button>
+    </nav>
+    <div class="end"><button class="btn" data-theme-toggle>Theme</button><button class="btn primary" data-start-all>Start enabled</button></div>
+  </header>
+  <main>
+    <section data-page="dashboard">
+      <div class="board">
+        <div class="unit" data-comp="0"><div class="unit-head"><h2>MySQL</h2><span class="lamp"></span></div>
+          <button class="switch" role="switch" data-switch="0" aria-label="MySQL power"></button><div class="switch-label" data-state="0"></div>
+          <p class="status" data-status="0"></p><div class="meta"><span>Port <b>3306</b></span><span>PID <b data-pid="0"></b></span></div></div>
+        <div class="unit" data-comp="1"><div class="unit-head"><h2>MariaDB</h2><span class="lamp"></span></div>
+          <button class="switch" role="switch" data-switch="1" aria-label="MariaDB power"></button><div class="switch-label" data-state="1"></div>
+          <p class="status" data-status="1"></p><div class="meta"><span>Port <b>3307</b></span><span>PID <b data-pid="1"></b></span></div></div>
+        <div class="unit" data-comp="2"><div class="unit-head"><h2>Sophos</h2><span class="lamp"></span></div>
+          <div class="slot"><button class="btn" data-start="2">Log in</button></div><div class="switch-label" data-state="2"></div>
+          <p class="status" data-status="2"></p><div class="meta"><span>Portal <b>.1.1:8090</b></span></div></div>
+        <div class="unit" data-comp="3"><div class="unit-head"><h2>PowerShell helper</h2><span class="lamp"></span></div>
+          <button class="switch" role="switch" data-switch="3" aria-label="PowerShell helper power"></button><div class="switch-label" data-state="3"></div>
+          <p class="status" data-status="3"></p><div class="meta"><span>db.ps1</span><span>PID <b data-pid="3"></b></span></div></div>
+      </div>
+      <div class="lower">
+        <div class="strip"><h3>Updates</h3><p data-update-text>Version 0.1.2 is current.</p><button class="btn" data-check>Check now</button><button class="btn primary" data-install>Install and restart</button></div>
+        <div class="strip"><h3>Quit TrayPilot</h3><button class="btn" data-quit>Quit gracefully</button><button class="btn link" data-force>Quit failed?</button>
+          <div class="force" data-force-panel><span>Ends app-owned databases abruptly. Writes in progress can be lost.</span><button class="btn danger" data-force-confirm>Force quit</button></div></div>
+      </div>
+    </section>
+    <section data-page="logs"><h1>Log</h1><p class="lede">This session's latest 500 events, newest first.</p><ul class="logs" data-logs></ul></section>
+    <section data-page="settings">
+      <div style="display:flex;justify-content:space-between;align-items:start"><div><h1>Settings</h1><p class="lede">Applies to future starts. Stop a component before changing its paths or port. <span class="saved" data-saved></span></p></div><button class="btn primary" data-save>Save settings</button></div>
+      <div data-settings></div>
+    </section>
+    <section data-page="write" class="write"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><p class="lede" style="margin:0">Session notes. Cleared when TrayPilot quits.</p><button class="btn" data-back>Back</button></div>
+      <textarea placeholder="Begin writing…" aria-label="Notes"></textarea></section>
+  </main>
+</div>
+<script src="common.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrayPilot — 01 Rail</title>
+<style>
+/* Direction: utility console. Left rail, one dense list of components, teal accent. */
+:root{--bg:#E9EEED;--surface:#FFFFFF;--line:#D3DCDA;--ink:#1F2A2E;--muted:#55666A;--accent:#0F766E;--accent-ink:#fff;--live:#15803D;--idle:#A3B1B0;--warn:#B45309;--danger:#B91C1C;--rail:#1F2A2E;--rail-ink:#C9D6D4}
+.dark{--bg:#141A1B;--surface:#1C2426;--line:#2C3739;--ink:#E2EAE9;--muted:#93A4A3;--accent:#2DD4BF;--accent-ink:#06201D;--live:#4ADE80;--idle:#4B5A5A;--warn:#FBBF24;--danger:#F87171;--rail:#0E1314;--rail-ink:#9FB3B1}
+*{box-sizing:border-box}body{margin:0;background:#888;font:14px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;place-items:center;min-height:100vh}
+.win{width:900px;height:620px;display:grid;grid-template-columns:184px 1fr;background:var(--bg);color:var(--ink);border-radius:8px;overflow:hidden}
+.rail{background:var(--rail);color:var(--rail-ink);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.brand{font:600 18px "Bahnschrift",sans-serif;color:#fff;padding:0 10px 18px}
+.brand small{display:block;font:12px "Segoe UI";color:var(--rail-ink);opacity:.8}
+.rail button{all:unset;cursor:pointer;display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px}
+.rail button:hover{background:#ffffff14}.rail button[aria-current=page]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.rail kbd{font:12px "Segoe UI";opacity:.7}
+.rail .spacer{flex:1}.rail .theme{font-size:13px}
+main{overflow:auto;padding:28px 32px}
+h1{font:600 22px "Bahnschrift",sans-serif;margin:0}
+.lede{color:var(--muted);margin:4px 0 20px}
+.top{display:flex;align-items:end;justify-content:space-between;margin-bottom:18px}
+.btn{all:unset;cursor:pointer;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:13px}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--danger);border-color:var(--danger)}.btn.quiet{border-color:transparent;background:none;color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.row{display:grid;grid-template-columns:14px 1fr 70px 70px 140px;gap:14px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--idle)}.on .dot{background:var(--live)}
+.name{font-weight:600}.status{color:var(--muted);font-size:13px}
+.num{font:13px "Cascadia Mono",Consolas,monospace;color:var(--muted)}
+.actions{display:flex;gap:6px;justify-content:flex-end}
+.head{font-size:12px;color:var(--muted);padding:8px 16px;display:grid;grid-template-columns:14px 1fr 70px 70px 140px;gap:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.box h2{font:600 15px "Bahnschrift";margin:0 0 6px}.box p{margin:0 0 12px;color:var(--muted)}
+.box .btns{display:flex;gap:8px;flex-wrap:wrap}
+.force{margin-top:12px;padding:12px;border-left:3px solid var(--danger);background:color-mix(in srgb,var(--danger) 8%,transparent)}
+.logs{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.log-row{display:grid;grid-template-columns:130px 80px 1fr;gap:12px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+.log-row:first-child{border:0}.t{font-family:"Cascadia Mono",Consolas,monospace;color:var(--muted);font-size:12px}.src{font-weight:600}
+.group{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:14px}
+.group-title{font:600 14px "Bahnschrift";margin:0;padding:10px 16px;border-bottom:1px solid var(--line)}
+.group-body{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.field{display:flex;flex-direction:column;gap:4px;grid-column:span 2}.field.narrow{grid-column:span 1}
+.field label{font-size:12px;color:var(--muted)}
+.field input{font:13px "Segoe UI";padding:7px 9px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.field input:focus{outline:2px solid var(--accent);border-color:transparent}
+.check{grid-column:span 2;display:flex;gap:8px;align-items:center}.check input{accent-color:var(--accent)}
+.note{grid-column:span 2;margin:0;color:var(--muted);font-size:12px}
+.savebar{position:sticky;top:-28px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:8px 0 14px;z-index:1}
+.saved{color:var(--live);font-size:13px}
+textarea{width:100%;height:440px;border:0;background:var(--surface);color:var(--ink);font:19px/1.65 Georgia,serif;padding:20px;border-radius:8px;resize:none}
+</style>
+</head>
+<body>
+<div class="win">
+  <nav class="rail" aria-label="Pages">
+    <div class="brand">TrayPilot<small>v0.1.2 · in tray</small></div>
+    <button data-nav="dashboard">Dashboard <kbd>Ctrl 1</kbd></button>
+    <button data-nav="logs">Activity <kbd>Ctrl 2</kbd></button>
+    <button data-nav="settings">Settings <kbd>Ctrl 3</kbd></button>
+    <button data-nav="write">Notes <kbd>Ctrl 4</kbd></button>
+    <div class="spacer"></div>
+    <button class="theme" data-theme-toggle>Switch theme</button>
+  </nav>
+  <main>
+    <section data-page="dashboard">
+      <div class="top">
+        <div><h1><span data-count></span> of <span data-total></span> running</h1>
+        <p class="lede" style="margin:4px 0 0">Closing the window keeps TrayPilot in the tray.</p></div>
+        <button class="btn primary" data-start-all>Start enabled components</button>
+      </div>
+      <div class="head"><span></span><span>Component</span><span>Port</span><span>PID</span><span></span></div>
+      <div class="list">
+        <div class="row" data-comp="0"><span class="dot"></span><div><div class="name">MySQL</div><div class="status" data-status="0"></div></div><span class="num">3306</span><span class="num" data-pid="0"></span><div class="actions"><button class="btn" data-start="0">Start</button><button class="btn quiet" data-stop="0">Stop</button></div></div>
+        <div class="row" data-comp="1"><span class="dot"></span><div><div class="name">MariaDB</div><div class="status" data-status="1"></div></div><span class="num">3307</span><span class="num" data-pid="1"></span><div class="actions"><button class="btn" data-start="1">Start</button><button class="btn quiet" data-stop="1">Stop</button></div></div>
+        <div class="row" data-comp="2"><span class="dot"></span><div><div class="name">Sophos login</div><div class="status" data-status="2"></div></div><span class="num">—</span><span class="num">—</span><div class="actions"><button class="btn" data-start="2">Log in</button></div></div>
+        <div class="row" data-comp="3"><span class="dot"></span><div><div class="name">PowerShell helper</div><div class="status" data-status="3"></div></div><span class="num">—</span><span class="num" data-pid="3"></span><div class="actions"><button class="btn" data-start="3">Start</button><button class="btn quiet" data-stop="3">Stop</button></div></div>
+      </div>
+      <div class="pair">
+        <div class="box"><h2>Updates</h2><p data-update-text>TrayPilot 0.1.2 is current. Last checked 09:13.</p>
+          <div class="btns"><button class="btn" data-check>Check for updates</button><button class="btn primary" data-install>Install and restart</button></div></div>
+        <div class="box"><h2>Quit</h2><p>Stops the helper and the databases TrayPilot started.</p>
+          <div class="btns"><button class="btn" data-quit>Quit gracefully</button><button class="btn quiet" data-force>Shutdown failed?</button></div>
+          <div class="force" data-force-panel><p>Force quit ends app-owned database processes immediately and can lose writes in progress. Use it only after graceful quit fails.</p><button class="btn danger" data-force-confirm>Force quit</button></div></div>
+      </div>
+    </section>
+    <section data-page="logs"><h1>Activity</h1><p class="lede">Latest 500 events this session. Rotating files live in %LOCALAPPDATA%\powershell-rust\data.</p><ul class="logs" data-logs></ul></section>
+    <section data-page="settings">
+      <div class="savebar"><div><h1>Settings</h1><span class="saved" data-saved></span></div><button class="btn primary" data-save>Save settings</button></div>
+      <p class="lede">Saved settings apply to future starts. Stop a component before changing its paths or port.</p>
+      <div data-settings></div>
+    </section>
+    <section data-page="write"><div class="top"><h1>Notes</h1><button class="btn" data-back>Back</button></div>
+      <p class="lede">Kept for this session only. Cleared when TrayPilot quits. Ctrl+Shift+F toggles.</p>
+      <textarea placeholder="Begin writing…" aria-label="Notes"></textarea></section>
+  </main>
+</div>
+<script src="common.js"></script>
+</body>
+</html>
