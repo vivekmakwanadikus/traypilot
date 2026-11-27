@@ -15,6 +15,25 @@ use std::{
 };
 
 pub const NAMES: [&str; 4] = ["MySQL", "MariaDB", "Sophos login", "PowerShell helper"];
+
+/// True when an engine status string means the component is up.
+pub fn is_active(status: &str) -> bool {
+    status.starts_with("Running")
+        || status.starts_with("Logged in")
+        || status.starts_with("Started")
+}
+
+/// Keep `since` in step with `status`: stamp the local time when a component becomes active,
+/// clear it when it stops being active.
+fn stamp_since(status: &[String; 4], since: &mut [Option<String>; 4], now: &str) {
+    for (s, t) in status.iter().zip(since.iter_mut()) {
+        match (is_active(s), t.is_some()) {
+            (true, false) => *t = Some(now.to_owned()),
+            (false, true) => *t = None,
+            _ => (),
+        }
+    }
+}
 pub enum Command {
     Start(usize),
     Stop(usize),
@@ -26,8 +45,10 @@ pub enum Command {
 #[derive(Debug, Clone)]
 pub enum Event {
     Log(String),
-    Status([String; 4]),
+    /// Status strings, and the local "HH:MM" each active component came up.
+    Status([String; 4], [Option<String>; 4]),
     Saved(Box<Config>),
+    SaveFailed(String),
     Update(String, bool),
     Exit,
 }
@@ -36,6 +57,7 @@ struct Engine {
     config: Config,
     children: [Option<Child>; 4],
     status: [String; 4],
+    since: [Option<String>; 4],
     events: Sender<Event>,
     update: Option<updater::VerifiedUpdate>,
     log: Option<std::fs::File>,
@@ -49,6 +71,7 @@ pub fn spawn(config: Config, startup: bool, resume: bool) -> (Sender<Command>, R
             config,
             children: std::array::from_fn(|_| None),
             status: std::array::from_fn(|_| "Stopped".into()),
+            since: Default::default(),
             events,
             update: None,
             log: None,
@@ -116,7 +139,10 @@ pub fn spawn(config: Config, startup: bool, resume: bool) -> (Sender<Command>, R
                             let _ = engine.events.send(Event::Saved(settings));
                             engine.log("Settings saved.");
                         }
-                        Err(e) => engine.fail("Save settings", e),
+                        Err(e) => {
+                            let _ = engine.events.send(Event::SaveFailed(format!("{e:#}")));
+                            engine.fail("Save settings", e);
+                        }
                     }
                 }
                 Ok(Command::CheckUpdate) => engine.check_update(),
@@ -171,7 +197,7 @@ pub fn spawn(config: Config, startup: bool, resume: bool) -> (Sender<Command>, R
                 }
                 next_check = Instant::now() + Duration::from_secs(6 * 3600);
             }
-            let _ = engine.events.send(Event::Status(engine.status.clone()));
+            engine.publish();
         }
     });
     (tx, rx)
@@ -232,10 +258,21 @@ impl Engine {
             _ => unreachable!(),
         };
         if let Err(e) = result {
-            self.status[i] = "Failed".into();
+            // A timed-out start keeps its process managed; leave "Started; readiness timed out"
+            // so the UI still offers Stop instead of stranding it.
+            if self.children[i].is_none() {
+                self.status[i] = "Failed".into();
+            }
             self.fail(NAMES[i], e);
         }
-        let _ = self.events.send(Event::Status(self.status.clone()));
+        self.publish();
+    }
+    fn publish(&mut self) {
+        let now = chrono::Local::now().format("%H:%M").to_string();
+        stamp_since(&self.status, &mut self.since, &now);
+        let _ = self
+            .events
+            .send(Event::Status(self.status.clone(), self.since.clone()));
     }
     fn start_database(&mut self, i: usize) -> Result<()> {
         let db = self.database(i).clone();
@@ -264,9 +301,18 @@ impl Engine {
             .create(true)
             .append(true)
             .open(&log_path)?;
-        let child = platform::hidden(&db.executable)
+        let mut command = platform::hidden(&db.executable);
+        command
             .arg(format!("--defaults-file={}", db.defaults_file))
-            .arg(format!("--port={}", db.port))
+            .arg(format!("--port={}", db.port));
+        // MySQL 8 on Windows otherwise runs a monitor process that spawns the real server, so the
+        // PID we hold never owns the port: readiness, graceful stop and force quit all miss it.
+        // MariaDB has no monitor and rejects the flag.
+        let version = platform::hidden(&db.executable).arg("--version").output()?;
+        if !String::from_utf8_lossy(&version.stdout).contains("MariaDB") {
+            command.arg("--no-monitor");
+        }
+        let child = command
             .stdin(Stdio::null())
             .stdout(output.try_clone()?)
             .stderr(output)
@@ -592,6 +638,20 @@ mod tests {
             .login_succeeded());
         }
     }
+    #[test]
+    fn since_stamps_once_and_clears_on_stop() {
+        let mut status: [String; 4] = std::array::from_fn(|_| "Stopped".into());
+        let mut since: [Option<String>; 4] = Default::default();
+        status[0] = "Running (PID 1)".into();
+        stamp_since(&status, &mut since, "09:13");
+        stamp_since(&status, &mut since, "09:20");
+        assert_eq!(since[0].as_deref(), Some("09:13"));
+        assert_eq!(since[1], None);
+        status[0] = "Exited".into();
+        stamp_since(&status, &mut since, "09:30");
+        assert_eq!(since[0], None);
+    }
+
     #[test]
     fn portal_status_handles_cdata_and_rejection() {
         assert_eq!(parse_portal("<requestresponse><status><![CDATA[LOGIN]]></status><message>ok</message></requestresponse>").unwrap().status, "LOGIN");

@@ -1,6 +1,9 @@
 # Handoff: TrayPilot UI redesign ("Command" direction)
 
-Status as of 2026-11-27: Part A done and signed off by the user. Part B (Iced port) not started. `src/` is untouched.
+Status as of 2026-11-27: done. Part A signed off; Part B shipped in 0.1.3. User verified on Windows:
+MySQL, MariaDB, Sophos, helper start/stop, and Quit. Port fixes found during testing: MySQL started with
+`--no-monitor` (its Windows monitor process hid port ownership), timed-out starts stay stoppable,
+Save shown top and bottom with a saved/failed note.
 
 ## Goal
 

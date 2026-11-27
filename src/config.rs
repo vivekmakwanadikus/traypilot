@@ -40,6 +40,10 @@ pub struct Config {
     pub pwsh: String,
     pub auto_update: bool,
     pub repository: String,
+    /// "system" | "light" | "dark"
+    pub mode: String,
+    /// "oxide" | "teal" | "ochre" | "indigo" | "green"
+    pub accent: String,
 }
 
 impl Default for Config {
@@ -71,6 +75,8 @@ impl Default for Config {
             repository: option_env!("POWERSHELL_RUST_REPOSITORY")
                 .unwrap_or("")
                 .into(),
+            mode: "system".into(),
+            accent: "oxide".into(),
         }
     }
 }
