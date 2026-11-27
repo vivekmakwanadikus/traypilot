@@ -1,0 +1,44 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      POWERSHELL_RUST_REPOSITORY: ${{ github.repository }}
+      POWERSHELL_RUST_UPDATE_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate release settings
+        shell: pwsh
+        run: |
+          if (-not $env:POWERSHELL_RUST_UPDATE_KEY) { throw 'Set repository variable UPDATE_PUBLIC_KEY first' }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+          if ('${{ github.ref_name }}' -ne "v$version") { throw 'Release tag must match Cargo.toml version' }
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Test
+        run: cargo test --locked --all-targets
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build application
+        run: cargo build --locked --release --bin traypilot
+      - name: Build installer
+        shell: pwsh
+        run: ./tools/build-installer.ps1
+      - name: Sign update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: cargo run --locked --release --bin release-manifest -- target/release/TrayPilot-setup.exe ${{ env.APP_VERSION }} ${{ github.repository }} target/release
+      - name: Publish installer and signed manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} target/release/TrayPilot-setup.exe target/release/update.json target/release/update.json.sig --generate-notes --verify-tag
