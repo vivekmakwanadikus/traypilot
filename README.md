@@ -1,7 +1,7 @@
 # TrayPilot
 
 Windows 10/11 x64 tray application written in Rust with an Iced desktop interface.
-Project version: **0.1.4**. The interface is keyboard-first: Ctrl+1–3 switch pages; on the dashboard,
+Project version: **0.1.5**. The interface is keyboard-first: Ctrl+1–3 switch pages; on the dashboard,
 Ctrl+K or `/` focuses the filter, ↑/↓ pick a row, Enter / Shift+Enter run its actions, Esc clears.
 Settings → Appearance picks Light, Dark or Match Windows and one of five accents.
 Unit tests: `cargo test` (11 tests).

@@ -16,6 +16,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "TrayPilot per-user installer"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 TrayPilot contributors"
 
+!define MUI_ICON "..\assets\traypilot.ico"
+!define MUI_UNICON "..\assets\traypilot.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -64,6 +66,7 @@ Section "Application"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "DisplayName" "TrayPilot"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "DisplayIcon" "$INSTDIR\traypilot.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\powershell-rust" "NoRepair" 1
