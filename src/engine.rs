@@ -18,9 +18,15 @@ pub const NAMES: [&str; 4] = ["MySQL", "MariaDB", "Sophos login", "PowerShell he
 
 /// True when an engine status string means the component is up.
 pub fn is_active(status: &str) -> bool {
-    status.starts_with("Running")
-        || status.starts_with("Logged in")
-        || status.starts_with("Started")
+    status.starts_with("Running") || status.starts_with("Logged in")
+}
+
+/// How long a database may load before the user is alerted. Polling continues afterwards.
+const START_ALERT: Duration = Duration::from_secs(300);
+
+/// True while a launched database is not accepting connections yet.
+pub fn is_starting(status: &str) -> bool {
+    status.starts_with("Starting")
 }
 
 /// Keep `since` in step with `status`: stamp the local time when a component becomes active,
@@ -56,6 +62,8 @@ pub enum Event {
 struct Engine {
     config: Config,
     children: [Option<Child>; 4],
+    /// Launch time of each database that is not ready yet.
+    starting: [Option<Instant>; 4],
     status: [String; 4],
     since: [Option<String>; 4],
     events: Sender<Event>,
@@ -70,6 +78,7 @@ pub fn spawn(config: Config, startup: bool, resume: bool) -> (Sender<Command>, R
         let mut engine = Engine {
             config,
             children: std::array::from_fn(|_| None),
+            starting: [None; 4],
             status: std::array::from_fn(|_| "Stopped".into()),
             since: Default::default(),
             events,
@@ -181,13 +190,22 @@ pub fn spawn(config: Config, startup: bool, resume: bool) -> (Sender<Command>, R
                 if let Some(code) = result {
                     engine.children[i] = None;
                     engine.status[i] = "Exited".into();
-                    engine.fail(
-                        NAMES[i],
-                        anyhow::anyhow!("Process exited unexpectedly ({code})."),
-                    );
+                    let error = if engine.starting[i].take().is_some() {
+                        anyhow::anyhow!("Database exited during startup ({code}); {}", log_hint(i))
+                    } else {
+                        anyhow::anyhow!("Process exited unexpectedly ({code}).")
+                    };
+                    engine.fail(NAMES[i], error);
+                }
+                if engine.starting[i].is_some() {
+                    let ready = engine.database_ready(i);
+                    if let Err(e) = engine.advance_start(i, ready, Instant::now()) {
+                        engine.fail(NAMES[i], e);
+                    }
                 }
             }
-            if Instant::now() >= next_check {
+            // An update stops owned processes, so wait until no database is mid-startup.
+            if Instant::now() >= next_check && engine.starting.iter().all(Option::is_none) {
                 if engine.config.auto_update && !engine.config.repository.is_empty() {
                     engine.check_update();
                     if engine.update.is_some() && engine.install_update() {
@@ -258,8 +276,6 @@ impl Engine {
             _ => unreachable!(),
         };
         if let Err(e) = result {
-            // A timed-out start keeps its process managed; leave "Started; readiness timed out"
-            // so the UI still offers Stop instead of stranding it.
             if self.children[i].is_none() {
                 self.status[i] = "Failed".into();
             }
@@ -318,26 +334,56 @@ impl Engine {
             .stderr(output)
             .spawn()
             .context("Could not launch database")?;
+        // The engine loop polls readiness, so a slow database never delays the other services.
+        self.status[i] = format!("Starting (PID {})", child.id());
         self.children[i] = Some(child);
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(code) = self.children[i].as_mut().unwrap().try_wait()? {
-                self.children[i] = None;
-                anyhow::bail!("Database exited ({code}); inspect {}", log_path.display());
+        self.starting[i] = Some(Instant::now());
+        Ok(())
+    }
+    fn database_ready(&self, i: usize) -> bool {
+        let (Some(child), port) = (self.children[i].as_ref(), &self.database(i).port) else {
+            return false;
+        };
+        format!("127.0.0.1:{port}")
+            .parse::<SocketAddr>()
+            .is_ok_and(|address| {
+                TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok()
+            })
+            && owns_listener(child.id(), port).unwrap_or(false)
+    }
+    /// Move a loading database to Running, or alert once when it exceeds START_ALERT.
+    fn advance_start(&mut self, i: usize, ready: bool, now: Instant) -> Result<()> {
+        let (Some(began), Some(child)) = (self.starting[i], self.children[i].as_ref()) else {
+            return Ok(());
+        };
+        let waited = now.saturating_duration_since(began);
+        if ready {
+            self.status[i] = format!("Running (PID {})", child.id());
+            self.starting[i] = None;
+            self.log(&format!(
+                "{} is accepting connections after {}s.",
+                NAMES[i],
+                waited.as_secs()
+            ));
+        } else if waited >= START_ALERT {
+            let overdue = format!("Starting; not ready after {}s", START_ALERT.as_secs());
+            if self.status[i] != overdue {
+                self.status[i] = overdue;
+                anyhow::bail!(
+                    "Process is running but port {} is not ready after {}s. Still waiting; {}",
+                    self.database(i).port,
+                    START_ALERT.as_secs(),
+                    log_hint(i)
+                );
             }
-            if TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok()
-                && owns_listener(self.children[i].as_ref().unwrap().id(), &db.port)?
-            {
-                break;
-            }
-            if Instant::now() >= deadline {
-                self.status[i] = "Started; readiness timed out".into();
-                anyhow::bail!("Process started but port {} did not become ready. It remains managed; inspect {}", db.port, log_path.display());
-            }
-            thread::sleep(Duration::from_millis(250));
         }
-        self.status[i] = format!("Running (PID {})", self.children[i].as_ref().unwrap().id());
-        self.log(&format!("{} is accepting connections.", NAMES[i]));
+        Ok(())
+    }
+    fn ensure_not_starting(&self, i: usize) -> Result<()> {
+        anyhow::ensure!(
+            self.starting[i].is_none(),
+            "Still starting. Try again when it is ready; nothing was stopped."
+        );
         Ok(())
     }
     fn login(&mut self) -> Result<()> {
@@ -435,9 +481,14 @@ impl Engine {
         };
         if child.try_wait()?.is_some() {
             self.children[i] = None;
+            self.starting[i] = None;
             self.status[i] = "Stopped".into();
             return Ok(());
         }
+        if !force {
+            self.ensure_not_starting(i)?;
+        }
+        let child = self.children[i].as_mut().unwrap();
         if i == 3 || force {
             child.kill()?;
             child.wait()?;
@@ -481,11 +532,21 @@ impl Engine {
             let _ = admin.wait();
         }
         self.children[i] = None;
+        self.starting[i] = None;
         self.status[i] = "Stopped".into();
         self.log(&format!("Stopped {} (owned by this app).", NAMES[i]));
         Ok(())
     }
     fn shutdown(&mut self, force: bool) -> bool {
+        if !force {
+            // Check first, so a loading database cannot leave the others half shut down.
+            for i in [0, 1] {
+                if let Err(e) = self.ensure_not_starting(i) {
+                    self.fail(NAMES[i], e);
+                    return false;
+                }
+            }
+        }
         let mut okay = true;
         for i in [3, 1, 0] {
             if let Err(e) = self.stop(i, force) {
@@ -582,6 +643,16 @@ fn self_has_no_owned_database_changes(engine: &Engine, settings: &Config) -> boo
     })
 }
 
+fn log_hint(i: usize) -> String {
+    let console = config::data_dir()
+        .map(|d| d.join(format!("{}.console.log", NAMES[i].to_lowercase())))
+        .unwrap_or_default();
+    format!(
+        "inspect the .err file in the database's data directory, then {}",
+        console.display()
+    )
+}
+
 fn owns_listener(pid: u32, port: &str) -> Result<bool> {
     let output = platform::hidden("netstat.exe")
         .args(["-ano", "-p", "tcp"])
@@ -650,6 +721,40 @@ mod tests {
         status[0] = "Exited".into();
         stamp_since(&status, &mut since, "09:30");
         assert_eq!(since[0], None);
+    }
+
+    #[test]
+    fn slow_database_stays_starting_alerts_once_then_runs() {
+        let child = platform::hidden("ping.exe")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let began = Instant::now();
+        let mut engine = Engine {
+            config: Config::default(),
+            children: [Some(child), None, None, None],
+            starting: [Some(began), None, None, None],
+            status: std::array::from_fn(|_| "Starting (PID 1)".into()),
+            since: Default::default(),
+            events: mpsc::channel().0,
+            update: None,
+            log: None,
+        };
+        let refused = engine.stop(0, false).is_err() && engine.children[0].is_some();
+        let early = engine.advance_start(0, false, began + Duration::from_secs(110));
+        let first = engine.advance_start(0, false, began + START_ALERT);
+        let again = engine.advance_start(0, false, began + START_ALERT * 2);
+        let overdue = engine.status[0].clone();
+        let late = engine.advance_start(0, true, began + START_ALERT * 3);
+        let running = engine.status[0].clone();
+        let cleared = engine.starting[0].is_none();
+        // Kill the stand-in process before asserting so a failure cannot leak it.
+        engine.stop(0, true).unwrap();
+        assert!(refused);
+        assert!(early.is_ok() && first.is_err() && again.is_ok() && late.is_ok());
+        assert!(is_starting(&overdue) && !is_active(&overdue));
+        assert!(is_active(&running) && cleared);
     }
 
     #[test]

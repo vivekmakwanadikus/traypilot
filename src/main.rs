@@ -6,7 +6,7 @@ mod platform;
 mod updater;
 
 use config::Config;
-use engine::{is_active, Command, Event, NAMES};
+use engine::{is_active, is_starting, Command, Event, NAMES};
 use iced::{
     widget::{
         button, checkbox, column, container, radio, row, scrollable, text, text_input, Space,
@@ -400,7 +400,7 @@ impl App {
     fn buttons(&self, row: Row) -> Vec<(&'static str, Option<Message>, Kind)> {
         match row {
             Row::Component(i) => {
-                let active = is_active(&self.status[i]);
+                let active = is_active(&self.status[i]) || is_starting(&self.status[i]);
                 // Sophos login can always be retried.
                 let start = (i == 2 || !active).then_some(Message::Start(i));
                 let mut b = vec![(if i == 2 { "Log in" } else { "Start" }, start, Kind::Normal)];
@@ -1209,8 +1209,9 @@ mod tests {
     fn active_statuses() {
         assert!(is_active("Running (PID 42)"));
         assert!(is_active("Logged in (portal returned LIVE)"));
-        assert!(is_active("Started; readiness timed out"));
+        assert!(is_starting("Starting (PID 42)"));
         for idle in [
+            "Starting (PID 42)",
             "Stopped",
             "Failed",
             "Exited",
