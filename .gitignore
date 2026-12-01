@@ -4,4 +4,5 @@
 *.msi
 *.key
 /.env
+/.playwright-mcp/
 
